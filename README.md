@@ -285,8 +285,3 @@ See `docker-compose.yml` for default values. Key variables:
 - `KAFKA_BROKERS`: Kafka broker addresses
 - `REDIS_URL`: Redis connection URL
 
-## License
-
-MIT License
-#   m i c r o s e r v i c e s - g o l a n g - d e m o  
- 
