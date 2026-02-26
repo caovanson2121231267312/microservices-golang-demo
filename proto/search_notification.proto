@@ -1,0 +1,779 @@
+syntax = "proto3";
+
+package ecommerce;
+
+option go_package = "github.com/ecommerce/proto/gen";
+
+// ============================================
+// SEARCH SERVICE - Advanced with Elasticsearch/OpenSearch
+// ============================================
+
+service SearchService {
+    // Product Search
+    rpc SearchProducts (SearchProductsRequest) returns (SearchProductsResponse);
+    rpc IndexProduct (IndexProductRequest) returns (IndexProductResponse);
+    rpc BulkIndexProducts (BulkIndexProductsRequest) returns (BulkIndexProductsResponse);
+    rpc DeleteProduct (DeleteProductRequest) returns (SuccessResponse);
+    rpc UpdateProductIndex (UpdateProductIndexRequest) returns (SuccessResponse);
+
+    // Suggestions & Autocomplete
+    rpc GetSuggestions (GetSuggestionsRequest) returns (SuggestionsResponse);
+    rpc GetPopularSearches (GetPopularSearchesRequest) returns (PopularSearchesResponse);
+
+    // Filters & Facets
+    rpc GetFacets (GetFacetsRequest) returns (FacetsResponse);
+    rpc GetFilters (GetFiltersRequest) returns (FiltersResponse);
+
+    // Search Analytics
+    rpc RecordSearchQuery (RecordSearchQueryRequest) returns (SuccessResponse);
+    rpc GetSearchAnalytics (GetSearchAnalyticsRequest) returns (SearchAnalyticsResponse);
+
+    // Search Suggestions ML
+    rpc GetPersonalizedSuggestions (PersonalizedSuggestionsRequest) returns (SuggestionsResponse);
+
+    // Reindexing
+    rpc ReindexAll (ReindexAllRequest) returns (ReindexAllResponse);
+    rpc GetReindexStatus (GetReindexStatusRequest) returns (ReindexStatusResponse);
+
+    // Streaming
+    rpc StreamSearchResults (SearchProductsRequest) returns (stream SearchResultEvent);
+}
+
+message SearchProductsRequest {
+    string query = 1;
+    repeated SearchFilter filters = 2;
+    repeated SearchSort sort = 3;
+    PaginationRequest pagination = 4;
+    SearchHighlight highlight = 5;
+    bool include_facets = 6;
+    string user_id = 7;
+    string session_id = 8;
+}
+
+message SearchFilter {
+    string field = 1;
+    FilterOperator operator = 2;
+    repeated string values = 3;
+    SearchRange range = 4;
+}
+
+enum FilterOperator {
+    OPERATOR_UNSPECIFIED = 0;
+    OPERATOR_EQ = 1;
+    OPERATOR_NE = 2;
+    OPERATOR_IN = 3;
+    OPERATOR_NOT_IN = 4;
+    OPERATOR_EXISTS = 5;
+    OPERATOR_GT = 6;
+    OPERATOR_GTE = 7;
+    OPERATOR_LT = 8;
+    OPERATOR_LTE = 9;
+    OPERATOR_BETWEEN = 10;
+}
+
+message SearchRange {
+    double from = 1;
+    double to = 2;
+}
+
+message SearchSort {
+    string field = 1;
+    bool descending = 2;
+}
+
+message SearchHighlight {
+    repeated string fields = 1;
+    string pre_tag = 2;
+    string post_tag = 3;
+    int32 fragment_size = 4;
+    int32 number_of_fragments = 5;
+}
+
+message SearchProductsResponse {
+    repeated SearchProduct hits = 1;
+    int32 total_hits = 2;
+    double max_score = 3;
+    SearchFacets facets = 4;
+    PaginationResponse pagination = 5;
+    repeated Suggestion suggestions = 6;
+    SearchMetadata metadata = 7;
+}
+
+message SearchProduct {
+    string product_id = 1;
+    string name = 2;
+    string description = 3;
+    double price = 4;
+    double original_price = 5;
+    double discount_percentage = 6;
+    string category = 7;
+    repeated string categories = 8;
+    string brand = 9;
+    repeated string tags = 10;
+    repeated ProductImage images = 11;
+    ProductRating rating = 12;
+    int32 review_count = 13;
+    int32 stock_quantity = 14;
+    bool in_stock = 15;
+    map<string, string> attributes = 16;
+    SearchHighlightResult highlight = 17;
+    double score = 18;
+}
+
+message ProductImage {
+    string url = 1;
+    string alt = 2;
+    bool is_primary = 3;
+}
+
+message ProductRating {
+    double average = 1;
+    double distribution_5 = 2;
+    double distribution_4 = 3;
+    double distribution_3 = 4;
+    double distribution_2 = 5;
+    double distribution_1 = 6;
+}
+
+message SearchHighlightResult {
+    map<string, repeated string> fields = 1;
+}
+
+message SearchFacets {
+    repeated FacetCategory categories = 1;
+    repeated FacetRange prices = 2;
+    repeated FacetValue brands = 3;
+    repeated FacetValue attributes = 4;
+    repeated FacetValue ratings = 5;
+}
+
+message FacetCategory {
+    string name = 1;
+    string path = 2;
+    int32 count = 3;
+    repeated FacetCategory children = 4;
+}
+
+message FacetRange {
+    string name = 1;
+    double from = 2;
+    double to = 3;
+    int32 count = 4;
+}
+
+message FacetValue {
+    string value = 1;
+    int32 count = 2;
+}
+
+message SearchMetadata {
+    string query_id = 1;
+    string query = 2;
+    int32 results_found_in = 3;
+    double processing_time_ms = 4;
+    string user_id = 5;
+}
+
+message IndexProductRequest {
+    SearchProduct product = 1;
+    bool wait_for_refresh = 2;
+}
+
+message IndexProductResponse {
+    string product_id = 1;
+    string document_id = 2;
+    int32 version = 3;
+    bool created = 4;
+}
+
+message BulkIndexProductsRequest {
+    repeated SearchProduct products = 1;
+    bool wait_for_refresh = 2;
+}
+
+message BulkIndexProductsResponse {
+    int32 indexed = 1;
+    int32 errors = 2;
+    repeated BulkIndexError failures = 3;
+}
+
+message BulkIndexError {
+    string product_id = 1;
+    string error = 2;
+}
+
+message DeleteProductRequest {
+    string product_id = 1;
+}
+
+message UpdateProductIndexRequest {
+    string product_id = 1;
+    map<string, string> fields = 2;
+}
+
+// Suggestions
+message GetSuggestionsRequest {
+    string query = 1;
+    int32 limit = 2;
+    string user_id = 3;
+    SuggestionType type = 4;
+}
+
+enum SuggestionType {
+    TYPE_UNSPECIFIED = 0;
+    TYPE_PRODUCT = 1;
+    TYPE_CATEGORY = 2;
+    TYPE_BRAND = 3;
+    TYPE_SEARCH = 4;
+    TYPE_ALL = 5;
+}
+
+message SuggestionsResponse {
+    repeated Suggestion suggestions = 1;
+}
+
+message Suggestion {
+    string text = 1;
+    string type = 2;
+    string product_id = 3;
+    string image_url = 4;
+    double price = 5;
+    int32 frequency = 6;
+    double score = 7;
+}
+
+message GetPopularSearchesRequest {
+    int32 limit = 10;
+    string category = 2;
+    Timestamp from_date = 3;
+    Timestamp to_date = 4;
+}
+
+message PopularSearchesResponse {
+    repeated PopularSearch searches = 1;
+}
+
+message PopularSearch {
+    string query = 1;
+    int32 count = 2;
+    double click_through_rate = 3;
+    double conversion_rate = 4;
+}
+
+// Facets & Filters
+message GetFacetsRequest {
+    string query = 1;
+    repeated string selected_facets = 2;
+}
+
+message FacetsResponse {
+    SearchFacets facets = 1;
+}
+
+message GetFiltersRequest {
+    string category = 1;
+}
+
+message FiltersResponse {
+    repeated FilterDefinition filters = 1;
+}
+
+message FilterDefinition {
+    string name = 1;
+    string field = 2;
+    FilterType type = 3;
+    repeated FilterOption options = 4;
+}
+
+enum FilterType {
+    FILTER_UNSPECIFIED = 0;
+    FILTER_CHECKBOX = 1;
+    FILTER_RANGE = 2;
+    FILTER_RATING = 3;
+    FILTER_COLOR = 4;
+    FILTER_SIZE = 5;
+}
+
+message FilterOption {
+    string value = 1;
+    string label = 2;
+    int32 count = 3;
+    bool selected = 4;
+}
+
+// Search Analytics
+message RecordSearchQueryRequest {
+    string query = 1;
+    string user_id = 2;
+    string session_id = 3;
+    int32 results_count = 4;
+    string clicked_product_id = 5;
+    double click_position = 6;
+    Timestamp timestamp = 7;
+}
+
+message GetSearchAnalyticsRequest {
+    Timestamp from_date = 1;
+    Timestamp to_date = 2;
+    int32 top_n = 3;
+}
+
+message SearchAnalyticsResponse {
+    int32 total_searches = 1;
+    double average_results = 2;
+    double click_through_rate = 3;
+    double zero_results_rate = 4;
+    repeated PopularSearch top_queries = 5;
+    repeated string top_clicked_products = 6;
+    map<string, double> category_popularity = 7;
+}
+
+message PersonalizedSuggestionsRequest {
+    string user_id = 1;
+    string query = 2;
+    int32 limit = 3;
+    repeated string purchased_product_ids = 4;
+    repeated string viewed_product_ids = 5;
+}
+
+// Reindexing
+message ReindexAllRequest {
+    bool full_reindex = 1;
+    string index_name = 2;
+}
+
+message ReindexAllResponse {
+    string task_id = 1;
+    int32 documents_indexed = 2;
+}
+
+message GetReindexStatusRequest {
+    string task_id = 1;
+}
+
+message ReindexStatusResponse {
+    string task_id = 1;
+    string status = 2;
+    int32 indexed = 3;
+    int32 total = 4;
+    double progress = 5;
+    Timestamp started_at = 6;
+    Timestamp completed_at = 7;
+}
+
+message SearchResultEvent {
+    string event_id = 1;
+    SearchProductsResponse results = 2;
+    Timestamp timestamp = 3;
+}
+
+// ============================================
+// NOTIFICATION SERVICE - Advanced
+// ============================================
+
+service NotificationServiceV2 {
+    // Send Notifications
+    rpc SendNotification (SendNotificationV2Request) returns (NotificationResponse);
+    rpc SendBatchNotifications (SendBatchNotificationsRequest) returns (BatchNotificationResponse);
+    rpc SendTemplateNotification (SendTemplateNotificationRequest) returns (NotificationResponse);
+
+    // Templates
+    rpc CreateTemplate (CreateTemplateRequest) returns (TemplateResponse);
+    rpc UpdateTemplate (UpdateTemplateRequest) returns (TemplateResponse);
+    rpc DeleteTemplate (DeleteTemplateRequest) returns (SuccessResponse);
+    rpc GetTemplate (GetTemplateRequest) returns (TemplateResponse);
+    rpc ListTemplates (ListTemplatesRequest) returns (TemplatesResponse);
+    rpc PreviewTemplate (PreviewTemplateRequest) returns (TemplatePreviewResponse);
+
+    // Channels
+    rpc SendEmail (SendEmailRequest) returns (EmailResponse);
+    rpc SendSMS (SendSMSRequest) returns (SMSResponse);
+    rpc SendPush (SendPushRequest) returns (PushResponse);
+    rpc SendWebPush (SendWebPushRequest) returns (WebPushResponse);
+
+    // Preferences
+    rpc GetPreferences (GetPreferencesRequest) returns (PreferencesResponse);
+    rpc UpdatePreferences (UpdatePreferencesRequest) returns (PreferencesResponse);
+    rpc Unsubscribe (UnsubscribeRequest) returns (SuccessResponse);
+
+    // History & Status
+    rpc GetNotifications (GetNotificationsRequest) returns (NotificationsV2Response);
+    rpc GetNotificationStatus (GetNotificationStatusRequest) returns (NotificationStatusResponse);
+    rpc MarkAsRead (MarkAsReadRequest) returns (SuccessResponse);
+    rpc MarkAllAsRead (MarkAllAsReadRequest) returns (SuccessResponse);
+
+    // Webhooks
+    rpc RegisterWebhook (RegisterWebhookRequest) returns (WebhookResponse);
+    rpc DeleteWebhook (DeleteWebhookRequest) returns (SuccessResponse);
+    rpc ListWebhooks (ListWebhooksRequest) returns (WebhooksResponse);
+
+    // Queue Management
+    rpc GetQueueStatus (GetQueueStatusRequest) returns (QueueStatusResponse);
+    rpc RetryNotification (RetryNotificationRequest) returns (SuccessResponse);
+
+    // Events
+    rpc StreamNotifications (StreamNotificationsRequest) returns (stream NotificationEvent);
+}
+
+message Notification {
+    string notification_id = 1;
+    string user_id = 2;
+    NotificationType type = 3;
+    string title = 4;
+    string body = 5;
+    NotificationChannel channel = 6;
+    NotificationStatus status = 7;
+    map<string, string> data = 8;
+    Timestamp scheduled_at = 9;
+    Timestamp sent_at = 10;
+    Timestamp read_at = 11;
+    Timestamp created_at = 12;
+}
+
+enum NotificationType {
+    TYPE_UNSPECIFIED = 0;
+    TYPE_ORDER_CREATED = 1;
+    TYPE_ORDER_CONFIRMED = 2;
+    TYPE_ORDER_SHIPPED = 3;
+    TYPE_ORDER_DELIVERED = 4;
+    TYPE_ORDER_CANCELLED = 5;
+    TYPE_PAYMENT_SUCCESS = 6;
+    TYPE_PAYMENT_FAILED = 7;
+    TYPE_REFUND_INITIATED = 8;
+    TYPE_REFUND_COMPLETED = 9;
+    TYPE_WELCOME = 10;
+    TYPE_ACCOUNT_VERIFICATION = 11;
+    TYPE_PASSWORD_RESET = 12;
+    TYPE_PROMOTION = 13;
+    TYPE_ABANDONED_CART = 14;
+    TYPE_LOW_STOCK = 15;
+    TYPE_CUSTOM = 16;
+}
+
+enum NotificationChannel {
+    CHANNEL_UNSPECIFIED = 0;
+    CHANNEL_EMAIL = 1;
+    CHANNEL_SMS = 2;
+    CHANNEL_PUSH = 3;
+    CHANNEL_WEB_PUSH = 4;
+    CHANNEL_IN_APP = 5;
+    CHANNEL_ALL = 6;
+}
+
+enum NotificationStatus {
+    STATUS_UNSPECIFIED = 0;
+    STATUS_PENDING = 1;
+    STATUS_SENT = 2;
+    STATUS_DELIVERED = 3;
+    STATUS_READ = 4;
+    STATUS_FAILED = 5;
+    STATUS_CANCELLED = 6;
+    STATUS_SCHEDULED = 7;
+}
+
+message SendNotificationV2Request {
+    string user_id = 1;
+    NotificationType type = 2;
+    string title = 3;
+    string body = 4;
+    repeated NotificationChannel channels = 5;
+    map<string, string> data = 6;
+    Timestamp scheduled_at = 7;
+    string template_id = 8;
+    bool async = 9;
+}
+
+message NotificationResponse {
+    string notification_id = 1;
+    NotificationStatus status = 2;
+    repeated ChannelResult channel_results = 3;
+    Error error = 4;
+}
+
+message ChannelResult {
+    NotificationChannel channel = 1;
+    bool success = 2;
+    string message_id = 3;
+    string error = 4;
+}
+
+message SendBatchNotificationsRequest {
+    repeated SendNotificationV2Request notifications = 1;
+}
+
+message BatchNotificationResponse {
+    int32 success_count = 1;
+    int32 failure_count = 2;
+    repeated NotificationResponse results = 3;
+}
+
+// Templates
+message NotificationTemplate {
+    string template_id = 1;
+    string name = 2;
+    NotificationType type = 3;
+    string subject = 4;
+    string body = 5;
+    map<string, string> variables = 6;
+    bool is_active = 7;
+    Timestamp created_at = 8;
+    Timestamp updated_at = 9;
+}
+
+message CreateTemplateRequest {
+    string name = 1;
+    NotificationType type = 2;
+    string subject = 3;
+    string body = 4;
+    map<string, string> variables = 5;
+}
+
+message UpdateTemplateRequest {
+    string template_id = 1;
+    string name = 2;
+    string subject = 3;
+    string body = 4;
+    map<string, string> variables = 5;
+    bool is_active = 6;
+}
+
+message DeleteTemplateRequest {
+    string template_id = 1;
+}
+
+message GetTemplateRequest {
+    string template_id = 1;
+}
+
+message TemplateResponse {
+    NotificationTemplate template = 1;
+    Error error = 2;
+}
+
+message ListTemplatesRequest {
+    NotificationType type = 1;
+    bool active_only = 2;
+    PaginationRequest pagination = 3;
+}
+
+message TemplatesResponse {
+    repeated NotificationTemplate templates = 1;
+    PaginationResponse pagination = 2;
+}
+
+message PreviewTemplateRequest {
+    string template_id = 1;
+    map<string, string> variables = 2;
+}
+
+message TemplatePreviewResponse {
+    string rendered_subject = 1;
+    string rendered_body = 2;
+}
+
+message SendTemplateNotificationRequest {
+    string user_id = 1;
+    string template_id = 2;
+    map<string, string> variables = 3;
+    repeated NotificationChannel channels = 4;
+}
+
+// Channels
+message SendEmailRequest {
+    string to = 1;
+    string from = 2;
+    string reply_to = 3;
+    string subject = 4;
+    string body = 5;
+    bool is_html = 6;
+    repeated Attachment attachments = 7;
+}
+
+message Attachment {
+    string filename = 1;
+    string content_type = 2;
+    string url = 3;
+    bytes data = 4;
+}
+
+message EmailResponse {
+    string message_id = 1;
+    string status = 2;
+}
+
+message SendSMSRequest {
+    string to = 1;
+    string from = 2;
+    string body = 3;
+}
+
+message SMSResponse {
+    string message_id = 1;
+    string status = 2;
+}
+
+message SendPushRequest {
+    string user_id = 1;
+    string title = 2;
+    string body = 3;
+    string icon = 4;
+    string badge = 5;
+    string sound = 6;
+    map<string, string> data = 7;
+}
+
+message PushResponse {
+    string notification_id = 1;
+    string status = 2;
+}
+
+message SendWebPushRequest {
+    string user_id = 1;
+    string title = 2;
+    string body = 3;
+    string icon = 4;
+    string badge = 5;
+    repeated Action actions = 6;
+    map<string, string> data = 7;
+}
+
+message Action {
+    string action = 1;
+    string title = 2;
+    string icon = 3;
+}
+
+message WebPushResponse {
+    string subscription_id = 1;
+    string status = 2;
+}
+
+// Preferences
+message NotificationPreferences {
+    string user_id = 1;
+    ChannelPreferences email = 2;
+    ChannelPreferences sms = 3;
+    ChannelPreferences push = 4;
+    ChannelPreferences web_push = 5;
+    ChannelPreferences in_app = 6;
+    map<string, bool> notification_types = 7;
+}
+
+message ChannelPreferences {
+    bool enabled = 1;
+    string endpoint = 2;
+    map<string, bool> types = 3;
+}
+
+message GetPreferencesRequest {
+    string user_id = 1;
+}
+
+message UpdatePreferencesRequest {
+    NotificationPreferences preferences = 1;
+}
+
+message PreferencesResponse {
+    NotificationPreferences preferences = 1;
+}
+
+message UnsubscribeRequest {
+    string user_id = 1;
+    NotificationChannel channel = 2;
+    string unsubscribe_token = 3;
+}
+
+// History
+message GetNotificationsRequest {
+    string user_id = 1;
+    NotificationType type = 2;
+    NotificationStatus status = 3;
+    NotificationChannel channel = 4;
+    bool unread_only = 5;
+    PaginationRequest pagination = 6;
+}
+
+message NotificationsV2Response {
+    repeated Notification notifications = 1;
+    PaginationResponse pagination = 2;
+    int32 unread_count = 3;
+}
+
+message GetNotificationStatusRequest {
+    string notification_id = 1;
+}
+
+message NotificationStatusResponse {
+    string notification_id = 1;
+    NotificationStatus status = 2;
+    repeated ChannelResult channel_results = 3;
+    Timestamp sent_at = 4;
+    Timestamp delivered_at = 5;
+    Timestamp read_at = 6;
+}
+
+message MarkAsReadRequest {
+    string notification_id = 1;
+    string user_id = 2;
+}
+
+message MarkAllAsReadRequest {
+    string user_id = 1;
+}
+
+// Webhooks
+message Webhook {
+    string webhook_id = 1;
+    string url = 2;
+    string secret = 3;
+    repeated string events = 4;
+    bool is_active = 5;
+    Timestamp created_at = 6;
+}
+
+message RegisterWebhookRequest {
+    string url = 1;
+    string secret = 2;
+    repeated string events = 3;
+}
+
+message DeleteWebhookRequest {
+    string webhook_id = 1;
+}
+
+message ListWebhooksRequest {}
+
+message WebhookResponse {
+    Webhook webhook = 1;
+    Error error = 2;
+}
+
+message WebhooksResponse {
+    repeated Webhook webhooks = 1;
+}
+
+// Queue
+message GetQueueStatusRequest {}
+
+message QueueStatusResponse {
+    int32 pending = 1;
+    int32 processing = 2;
+    int32 failed = 3;
+    int32 total_processed = 4;
+}
+
+message RetryNotificationRequest {
+    string notification_id = 1;
+}
+
+// Events
+message StreamNotificationsRequest {
+    string user_id = 1;
+}
+
+message NotificationEvent {
+    string event_id = 1;
+    string event_type = 2;
+    Notification notification = 3;
+    Timestamp timestamp = 4;
+}

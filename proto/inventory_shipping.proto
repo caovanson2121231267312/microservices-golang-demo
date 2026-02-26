@@ -1,0 +1,600 @@
+syntax = "proto3";
+
+package ecommerce;
+
+option go_package = "github.com/ecommerce/proto/gen";
+
+// ============================================
+// INVENTORY SERVICE - Advanced with Distributed Locking
+// ============================================
+
+service InventoryService {
+    // Inventory Management
+    rpc GetInventory (GetInventoryRequest) returns (InventoryResponse);
+    rpc UpdateInventory (UpdateInventoryRequest) returns (InventoryResponse);
+    rpc BulkUpdateInventory (BulkUpdateInventoryRequest) returns (BulkUpdateInventoryResponse);
+
+    // Reservations
+    rpc ReserveInventory (ReserveInventoryRequest) returns (ReservationResponse);
+    rpc ReleaseReservation (ReleaseReservationRequest) returns (ReservationResponse);
+    rpc ConfirmReservation (ConfirmReservationRequest) returns (ReservationResponse);
+    rpc GetReservations (GetReservationsRequest) returns (ReservationsResponse);
+
+    // Stock Levels
+    rpc GetStockLevel (GetStockLevelRequest) returns (StockLevelResponse);
+    rpc SetStockLevel (SetStockLevelRequest) returns (StockLevelResponse);
+    rpc CheckAvailability (CheckAvailabilityRequest) returns (AvailabilityResponse);
+    rpc GetLowStockProducts (GetLowStockRequest) returns (LowStockResponse);
+
+    // Warehouses
+    rpc GetWarehouseStock (GetWarehouseStockRequest) returns (WarehouseStockResponse);
+    rpc TransferStock (TransferStockRequest) returns (TransferStockResponse);
+
+    // Distributed Locking
+    rpc AcquireLock (AcquireLockRequest) returns (LockResponse);
+    rpc ReleaseLock (ReleaseLockRequest) returns (LockResponse);
+    rpc ExtendLock (ExtendLockRequest) returns (LockResponse);
+
+    // Batch Operations
+    rpc ProcessInventoryBatch (stream InventoryOperation) returns (stream InventoryOperationResult);
+
+    // Events
+    rpc StreamInventoryUpdates (InventoryFilter) returns (stream InventoryEvent);
+}
+
+// ============================================
+// SHIPPING SERVICE - Advanced
+// ============================================
+
+service ShippingService {
+    // Shipping Rates
+    rpc GetRates (GetShippingRatesV2Request) returns (ShippingRatesV2Response);
+    rpc CalculateDeliveryTime (DeliveryTimeRequest) returns (DeliveryTimeResponse);
+
+    // Shipments
+    rpc CreateShipment (CreateShipmentRequest) returns (ShipmentResponse);
+    rpc GetShipment (GetShipmentRequest) returns (ShipmentResponse);
+    rpc UpdateShipment (UpdateShipmentRequest) returns (ShipmentResponse);
+    rpc CancelShipment (CancelShipmentRequest) returns (ShipmentResponse);
+    rpc TrackShipment (TrackShipmentRequest) returns (TrackShipmentResponse);
+
+    // Labels
+    rpc GenerateLabel (GenerateLabelRequest) returns (LabelResponse);
+    rpc PrintLabel (PrintLabelRequest) returns (LabelResponse);
+
+    // Returns
+    rpc CreateReturn (CreateReturnRequest) returns (ReturnResponse);
+    rpc GetReturn (GetReturnRequest) returns (ReturnResponse);
+    rpc ProcessReturn (ProcessReturnRequest) returns (ReturnResponse);
+
+    // Carriers
+    rpc GetCarriers (GetCarriersRequest) returns (CarriersResponse);
+    rpc RegisterCarrier (RegisterCarrierRequest) returns (CarrierResponse);
+
+    // Events
+    rpc StreamShipmentUpdates (Empty) returns (stream ShipmentEvent);
+}
+
+// ============================================
+// INVENTORY MESSAGES
+// ============================================
+
+message Inventory {
+    string product_id = 1;
+    int32 available_quantity = 2;
+    int32 reserved_quantity = 3;
+    int32 total_quantity = 4;
+    int32 low_stock_threshold = 5;
+    bool is_tracking = 6;
+    Timestamp updated_at = 7;
+}
+
+message InventoryRequest {
+    string product_id = 1;
+    int32 quantity = 2;
+    string reason = 3;
+    string reference_id = 4;
+    map<string, string> metadata = 5;
+}
+
+message BulkUpdateInventoryRequest {
+    repeated InventoryOperation operations = 1;
+}
+
+message InventoryOperation {
+    string operation_id = 1;
+    string product_id = 2;
+    int32 quantity = 3;
+    OperationType type = 4;
+    string reason = 5;
+    string reference_id = 6;
+}
+
+enum OperationType {
+    OPERATION_UNSPECIFIED = 0;
+    OPERATION_SET = 1;
+    OPERATION_ADD = 2;
+    OPERATION_SUBTRACT = 3;
+    OPERATION_RESERVE = 4;
+    OPERATION_RELEASE = 5;
+    OPERATION_ADJUST = 6;
+}
+
+message InventoryOperationResult {
+    string operation_id = 1;
+    bool success = 2;
+    Inventory inventory = 3;
+    string error = 4;
+}
+
+message InventoryResponse {
+    Inventory inventory = 1;
+    Error error = 2;
+}
+
+message BulkUpdateInventoryResponse {
+    int32 success_count = 1;
+    int32 failure_count = 2;
+    repeated InventoryOperationResult results = 3;
+}
+
+// Reservations
+message Reservation {
+    string reservation_id = 1;
+    string product_id = 2;
+    int32 quantity = 3;
+    string order_id = 4;
+    ReservationStatus status = 5;
+    Timestamp expires_at = 6;
+    Timestamp created_at = 7;
+    Timestamp confirmed_at = 8;
+}
+
+enum ReservationStatus {
+    RESERVATION_UNSPECIFIED = 0;
+    RESERVATION_PENDING = 1;
+    RESERVATION_CONFIRMED = 2;
+    RESERVATION_RELEASED = 3;
+    RESERVATION_EXPIRED = 4;
+    RESERVATION_FAILED = 5;
+}
+
+message ReserveInventoryRequest {
+    string product_id = 1;
+    int32 quantity = 2;
+    string order_id = 3;
+    int32 ttl_seconds = 4;
+}
+
+message ReleaseReservationRequest {
+    string reservation_id = 1;
+    string reason = 2;
+}
+
+message ConfirmReservationRequest {
+    string reservation_id = 1;
+}
+
+message ReservationResponse {
+    Reservation reservation = 1;
+    Error error = 2;
+}
+
+message GetReservationsRequest {
+    string order_id = 1;
+    ReservationStatus status = 2;
+    PaginationRequest pagination = 3;
+}
+
+message ReservationsResponse {
+    repeated Reservation reservations = 1;
+    PaginationResponse pagination = 2;
+}
+
+// Stock Levels
+message StockLevelResponse {
+    string product_id = 1;
+    int32 available = 2;
+    int32 reserved = 3;
+    int32 total = 4;
+    bool is_available = 5;
+}
+
+message SetStockLevelRequest {
+    string product_id = 1;
+    int32 quantity = 2;
+    int32 low_stock_threshold = 3;
+}
+
+message CheckAvailabilityRequest {
+    repeated StockCheck items = 1;
+}
+
+message StockCheck {
+    string product_id = 1;
+    int32 requested_quantity = 2;
+}
+
+message AvailabilityResponse {
+    bool available = 1;
+    repeated StockAvailability items = 2;
+    map<string, string> errors = 3;
+}
+
+message StockAvailability {
+    string product_id = 1;
+    bool available = 2;
+    int32 available_quantity = 3;
+    int32 requested_quantity = 4;
+}
+
+message LowStockResponse {
+    repeated LowStockItem items = 1;
+}
+
+message LowStockItem {
+    string product_id = 1;
+    string product_name = 2;
+    int32 current_stock = 3;
+    int32 threshold = 4;
+    double stock_percentage = 5;
+}
+
+// Warehouses
+message WarehouseStock {
+    string warehouse_id = 1;
+    string warehouse_name = 2;
+    string product_id = 3;
+    int32 quantity = 4;
+    int32 reserved = 5;
+}
+
+message GetWarehouseStockRequest {
+    string product_id = 1;
+    string warehouse_id = 2;
+}
+
+message WarehouseStockResponse {
+    repeated WarehouseStock stocks = 1;
+}
+
+message TransferStockRequest {
+    string from_warehouse_id = 1;
+    string to_warehouse_id = 2;
+    repeated StockTransferItem items = 3;
+    string reason = 4;
+}
+
+message StockTransferItem {
+    string product_id = 1;
+    int32 quantity = 2;
+}
+
+message TransferStockResponse {
+    string transfer_id = 1;
+    TransferStatus status = 2;
+    repeated WarehouseStock updated_stocks = 3;
+    Timestamp created_at = 4;
+}
+
+enum TransferStatus {
+    TRANSFER_UNSPECIFIED = 0;
+    TRANSFER_PENDING = 1;
+    TRANSFER_IN_PROGRESS = 2;
+    TRANSFER_COMPLETED = 3;
+    TRANSFER_CANCELLED = 4;
+}
+
+// Distributed Locking
+message AcquireLockRequest {
+    string resource_id = 1;
+    string owner_id = 2;
+    int32 ttl_seconds = 3;
+    string reason = 4;
+}
+
+message ReleaseLockRequest {
+    string resource_id = 1;
+    string owner_id = 2;
+    string lock_id = 3;
+}
+
+message ExtendLockRequest {
+    string resource_id = 1;
+    string owner_id = 2;
+    string lock_id = 3;
+    int32 new_ttl_seconds = 4;
+}
+
+message LockResponse {
+    bool acquired = 1;
+    string lock_id = 2;
+    Timestamp expires_at = 3;
+    string error = 4;
+}
+
+message InventoryFilter {
+    string product_id = 1;
+    string warehouse_id = 2;
+    bool low_stock_only = 3;
+}
+
+message InventoryEvent {
+    string event_id = 1;
+    string event_type = 2;
+    Inventory inventory = 3;
+    Timestamp timestamp = 4;
+}
+
+// ============================================
+// SHIPPING MESSAGES
+// ============================================
+
+message Shipment {
+    string shipment_id = 1;
+    string order_id = 2;
+    CarrierInfo carrier = 3;
+    string tracking_number = 4;
+    ShippingStatus status = 5;
+    Address origin = 6;
+    Address destination = 7;
+    PackageInfo package = 8;
+    repeated TrackingEvent tracking_history = 9;
+    Money shipping_cost = 10;
+    Timestamp created_at = 11;
+    Timestamp shipped_at = 12;
+    Timestamp delivered_at = 13;
+}
+
+enum ShippingStatus {
+    SHIPPING_UNSPECIFIED = 0;
+    SHIPPING_PENDING = 1;
+    SHIPPING_LABEL_CREATED = 2;
+    SHIPPING_PICKED_UP = 3;
+    SHIPPING_IN_TRANSIT = 4;
+    SHIPPING_OUT_FOR_DELIVERY = 5;
+    SHIPPING_DELIVERED = 6;
+    SHIPPING_FAILED = 7;
+    SHIPPING_RETURNED = 8;
+    SHIPPING_CANCELLED = 9;
+}
+
+message CarrierInfo {
+    string carrier_id = 1;
+    string carrier_name = 2;
+    string service_code = 3;
+    string service_name = 4;
+}
+
+message PackageInfo {
+    double weight = 1;
+    DimensionsV2 dimensions = 2;
+    string packaging_type = 3;
+    int32 number_of_packages = 4;
+}
+
+message DimensionsV2 {
+    double length = 1;
+    double width = 2;
+    double height = 3;
+    string unit = 4;
+}
+
+message TrackingEvent {
+    string event_id = 1;
+    ShippingStatus status = 2;
+    string description = 3;
+    string location = 4;
+    double latitude = 5;
+    double longitude = 6;
+    Timestamp timestamp = 7;
+    map<string, string> metadata = 8;
+}
+
+message GetShippingRatesV2Request {
+    Address origin = 1;
+    Address destination = 2;
+    PackageInfo package = 3;
+    string service_level = 4;
+    bool include_insurance = 5;
+    bool include_signature = 6;
+}
+
+message ShippingRatesV2Response {
+    repeated ShippingQuote quotes = 1;
+}
+
+message ShippingQuote {
+    string quote_id = 1;
+    CarrierInfo carrier = 2;
+    Money price = 3;
+    int32 estimated_days = 4;
+    Timestamp delivery_date = 5;
+    Money insurance_price = 6;
+    Money signature_price = 7;
+    bool guaranteed_delivery = 8;
+}
+
+message DeliveryTimeRequest {
+    string carrier_id = 1;
+    string from_zip = 2;
+    string to_zip = 3;
+    string service_code = 4;
+}
+
+message DeliveryTimeResponse {
+    int32 estimated_days = 1;
+    Timestamp estimated_delivery = 2;
+    bool is_next_day = 3;
+    bool is_saturday = 4;
+}
+
+// Shipments
+message CreateShipmentRequest {
+    string order_id = 1;
+    Address origin = 2;
+    Address destination = 3;
+    PackageInfo package = 4;
+    CarrierInfo carrier = 5;
+    ShippingOptions options = 6;
+}
+
+message ShippingOptions {
+    bool signature_required = 1;
+    bool insurance_required = 2;
+    bool adult_signature_required = 3;
+    bool hold_at_location = 4;
+    string hold_location_address = 5;
+}
+
+message GetShipmentRequest {
+    string shipment_id = 1;
+}
+
+message UpdateShipmentRequest {
+    string shipment_id = 1;
+    CarrierInfo carrier = 2;
+    string tracking_number = 3;
+    ShippingStatus status = 4;
+}
+
+message CancelShipmentRequest {
+    string shipment_id = 1;
+    string reason = 2;
+}
+
+message TrackShipmentRequest {
+    string tracking_number = 1;
+    string carrier_id = 2;
+}
+
+message TrackShipmentResponse {
+    Shipment shipment = 1;
+    ShippingStatus current_status = 2;
+    string location = 3;
+    double latitude = 4;
+    double longitude = 5;
+    repeated TrackingEvent events = 6;
+}
+
+message ShipmentResponse {
+    Shipment shipment = 1;
+    Error error = 2;
+}
+
+// Labels
+message GenerateLabelRequest {
+    Shipment shipment = 1;
+    LabelFormat format = 2;
+}
+
+enum LabelFormat {
+    LABEL_UNSPECIFIED = 0;
+    LABEL_PDF = 1;
+    LABEL_ZPL = 2;
+    LABEL_PNG = 3;
+}
+
+message PrintLabelRequest {
+    string shipment_id = 1;
+    string printer_id = 2;
+}
+
+message LabelResponse {
+    string label_id = 1;
+    string label_url = 2;
+    bytes label_data = 3;
+    string format = 4;
+}
+
+// Returns
+message Return {
+    string return_id = 1;
+    string order_id = 2;
+    string shipment_id = 3;
+    ReturnStatus status = 4;
+    repeated ReturnItem items = 5;
+    Money refund_amount = 6;
+    string reason = 7;
+    Timestamp requested_at = 8;
+    Timestamp processed_at = 9;
+}
+
+enum ReturnStatus {
+    RETURN_UNSPECIFIED = 0;
+    RETURN_REQUESTED = 1;
+    RETURN_APPROVED = 2;
+    RETURN_LABEL_SENT = 3;
+    RETURN_IN_TRANSIT = 4;
+    RETURN_RECEIVED = 5;
+    RETURN_PROCESSED = 6;
+    RETURN_REJECTED = 7;
+    RETURN_REFUNDED = 8;
+}
+
+message ReturnItem {
+    string item_id = 1;
+    string product_id = 2;
+    int32 quantity = 3;
+    string condition = 4;
+    string notes = 5;
+}
+
+message CreateReturnRequest {
+    string order_id = 1;
+    string reason = 2;
+    repeated ReturnItem items = 3;
+    bool request_refund = 4;
+    string refund_method = 5;
+}
+
+message GetReturnRequest {
+    string return_id = 1;
+}
+
+message ProcessReturnRequest {
+    string return_id = 1;
+    ReturnStatus status = 2;
+    Money refund_amount = 3;
+    bool restock_inventory = 4;
+    string notes = 5;
+}
+
+message ReturnResponse {
+    Return return = 1;
+    Error error = 2;
+}
+
+// Carriers
+message Carrier {
+    string carrier_id = 1;
+    string name = 2;
+    string code = 3;
+    string website = 4;
+    repeated string services = 5;
+    bool is_active = 6;
+}
+
+message GetCarriersRequest {
+    bool active_only = 1;
+}
+
+message CarriersResponse {
+    repeated Carrier carriers = 1;
+}
+
+message RegisterCarrierRequest {
+    Carrier carrier = 1;
+}
+
+message CarrierResponse {
+    Carrier carrier = 1;
+    Error error = 2;
+}
+
+message ShipmentEvent {
+    string event_id = 1;
+    string event_type = 2;
+    Shipment shipment = 3;
+    Timestamp timestamp = 4;
+}

@@ -1,0 +1,706 @@
+// Protocol Buffer Definitions for E-Commerce Microservices
+// This file defines all gRPC services and messages
+
+syntax = "proto3";
+
+package ecommerce;
+
+option go_package = "github.com/ecommerce/grpc-services/pkg/ecommerce";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/wrappers.proto";
+
+// ============================================
+// USER SERVICE
+// ============================================
+
+service UserService {
+    // Create new user
+    rpc CreateUser (CreateUserRequest) returns (User);
+
+    // Get user by ID
+    rpc GetUser (GetUserRequest) returns (User);
+
+    // Get user by email
+    rpc GetUserByEmail (GetUserByEmailRequest) returns (User);
+
+    // Update user
+    rpc UpdateUser (UpdateUserRequest) returns (User);
+
+    // Delete user
+    rpc DeleteUser (DeleteUserRequest) returns (google.protobuf.Empty);
+
+    // List users with pagination
+    rpc ListUsers (ListUsersRequest) returns (ListUsersResponse);
+
+    // Login
+    rpc Login (LoginRequest) returns (LoginResponse);
+
+    // Validate token
+    rpc ValidateToken (ValidateTokenRequest) returns (ValidateTokenResponse);
+
+    // Stream user updates (Server streaming)
+    rpc StreamUserUpdates (google.protobuf.Empty) returns (stream UserEvent);
+
+    // Create user stream (Client streaming)
+    rpc CreateUsersStream (stream CreateUserRequest) returns (CreateUsersStreamResponse);
+
+    // Bidirectional stream
+    rpc ManageUsersStream (stream UserStreamRequest) returns (stream UserStreamResponse);
+}
+
+message User {
+    int64 id = 1;
+    string email = 2;
+    string name = 3;
+    string phone = 4;
+    string role = 5;
+    bool is_active = 6;
+    google.protobuf.Timestamp created_at = 7;
+    google.protobuf.Timestamp updated_at = 8;
+}
+
+message CreateUserRequest {
+    string email = 1;
+    string password = 2;
+    string name = 3;
+    string phone = 4;
+    string role = 5;
+}
+
+message GetUserRequest {
+    int64 id = 1;
+}
+
+message GetUserByEmailRequest {
+    string email = 1;
+}
+
+message UpdateUserRequest {
+    int64 id = 1;
+    string name = 2;
+    string phone = 3;
+}
+
+message DeleteUserRequest {
+    int64 id = 1;
+}
+
+message ListUsersRequest {
+    int32 page = 1;
+    int32 limit = 2;
+    string search = 3;
+}
+
+message ListUsersResponse {
+    repeated User users = 1;
+    int32 total = 2;
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message LoginRequest {
+    string email = 1;
+    string password = 2;
+}
+
+message LoginResponse {
+    string access_token = 1;
+    string refresh_token = 2;
+    User user = 3;
+}
+
+message ValidateTokenRequest {
+    string token = 1;
+}
+
+message ValidateTokenResponse {
+    bool valid = 1;
+    int64 user_id = 2;
+    string email = 3;
+    string role = 4;
+}
+
+message UserEvent {
+    string event_type = 1;
+    User user = 2;
+    google.protobuf.Timestamp timestamp = 3;
+}
+
+message CreateUsersStreamResponse {
+    int32 created_count = 1;
+    repeated User failed_users = 2;
+}
+
+message UserStreamRequest {
+    oneof request {
+        CreateUserRequest create = 1;
+        UpdateUserRequest update = 2;
+        DeleteUserRequest delete = 3;
+    }
+}
+
+message UserStreamResponse {
+    oneof response {
+        User user = 1;
+        string message = 2;
+    }
+}
+
+// ============================================
+// PRODUCT SERVICE
+// ============================================
+
+service ProductService {
+    rpc CreateProduct (CreateProductRequest) returns (Product);
+    rpc GetProduct (GetProductRequest) returns (Product);
+    rpc UpdateProduct (UpdateProductRequest) returns (Product);
+    rpc DeleteProduct (DeleteProductRequest) returns (google.protobuf.Empty);
+    rpc ListProducts (ListProductsRequest) returns (ListProductsResponse);
+    rpc SearchProducts (SearchProductsRequest) returns (SearchProductsResponse);
+    rpc UpdateInventory (UpdateInventoryRequest) returns (InventoryResponse);
+    rpc ReserveInventory (ReserveInventoryRequest) returns (ReserveInventoryResponse);
+
+    // Streaming
+    rpc StreamProductUpdates (ProductFilter) returns (stream ProductEvent);
+}
+
+message Product {
+    int64 id = 1;
+    string name = 2;
+    string description = 3;
+    double price = 4;
+    int64 category_id = 5;
+    int32 inventory = 6;
+    string sku = 7;
+    repeated string images = 8;
+    map<string, string> attributes = 9;
+    bool is_active = 10;
+    google.protobuf.Timestamp created_at = 11;
+    google.protobuf.Timestamp updated_at = 12;
+}
+
+message Category {
+    int64 id = 1;
+    string name = 2;
+    string description = 3;
+    int64 parent_id = 4;
+    bool is_active = 5;
+}
+
+message CreateProductRequest {
+    string name = 1;
+    string description = 2;
+    double price = 3;
+    int64 category_id = 4;
+    int32 inventory = 5;
+    string sku = 6;
+    repeated string images = 7;
+    map<string, string> attributes = 8;
+}
+
+message GetProductRequest {
+    int64 id = 1;
+}
+
+message UpdateProductRequest {
+    int64 id = 1;
+    string name = 2;
+    string description = 3;
+    double price = 4;
+    int32 inventory = 5;
+    bool is_active = 6;
+}
+
+message DeleteProductRequest {
+    int64 id = 1;
+}
+
+message ListProductsRequest {
+    int64 category_id = 1;
+    double min_price = 2;
+    double max_price = 3;
+    int32 page = 4;
+    int32 limit = 5;
+    string sort_by = 6;
+    bool sort_desc = 7;
+}
+
+message ListProductsResponse {
+    repeated Product products = 1;
+    int32 total = 2;
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message SearchProductsRequest {
+    string query = 1;
+    int32 limit = 2;
+}
+
+message SearchProductsResponse {
+    repeated Product products = 1;
+    int32 total = 2;
+}
+
+message UpdateInventoryRequest {
+    int64 product_id = 1;
+    int32 quantity = 2;
+    string reason = 3;
+}
+
+message InventoryResponse {
+    int64 product_id = 1;
+    int32 previous_inventory = 2;
+    int32 current_inventory = 3;
+    bool success = 4;
+    string message = 5;
+}
+
+message ReserveInventoryRequest {
+    repeated InventoryItem items = 1;
+    string order_id = 2;
+}
+
+message InventoryItem {
+    int64 product_id = 1;
+    int32 quantity = 2;
+}
+
+message ReserveInventoryResponse {
+    bool success = 1;
+    string order_id = 2;
+    repeated InventoryReservation reservations = 3;
+    string message = 4;
+}
+
+message InventoryReservation {
+    int64 product_id = 1;
+    int32 quantity = 2;
+    string reservation_id = 3;
+}
+
+message ProductFilter {
+    int64 category_id = 1;
+    double min_price = 2;
+    double max_price = 3;
+}
+
+message ProductEvent {
+    string event_type = 1;
+    Product product = 2;
+    google.protobuf.Timestamp timestamp = 3;
+}
+
+// ============================================
+// ORDER SERVICE
+// ============================================
+
+service OrderService {
+    rpc CreateOrder (CreateOrderRequest) returns (Order);
+    rpc GetOrder (GetOrderRequest) returns (Order);
+    rpc UpdateOrderStatus (UpdateOrderStatusRequest) returns (Order);
+    rpc CancelOrder (CancelOrderRequest) returns (Order);
+    rpc ListOrders (ListOrdersRequest) returns (ListOrdersResponse);
+    rpc TrackOrder (TrackOrderRequest) returns (TrackOrderResponse);
+
+    // Streaming for real-time order updates
+    rpc StreamOrderUpdates (google.protobuf.Empty) returns (stream OrderEvent);
+
+    // Batch create orders
+    rpc CreateOrdersBatch (stream CreateOrderRequest) returns (stream Order);
+}
+
+message Order {
+    int64 id = 1;
+    int64 user_id = 2;
+    string status = 3;
+    double total_amount = 4;
+    string shipping_address = 5;
+    string shipping_city = 6;
+    string shipping_country = 7;
+    string tracking_number = 8;
+    string notes = 9;
+    repeated OrderItem items = 10;
+    google.protobuf.Timestamp created_at = 11;
+    google.protobuf.Timestamp updated_at = 12;
+}
+
+message OrderItem {
+    int64 id = 1;
+    int64 order_id = 2;
+    int64 product_id = 3;
+    string product_name = 4;
+    string product_sku = 5;
+    int32 quantity = 6;
+    double unit_price = 7;
+    double subtotal = 8;
+}
+
+message CreateOrderRequest {
+    int64 user_id = 1;
+    repeated OrderItemRequest items = 2;
+    string shipping_address = 3;
+    string shipping_city = 4;
+    string shipping_country = 5;
+    string notes = 6;
+}
+
+message OrderItemRequest {
+    int64 product_id = 1;
+    int32 quantity = 2;
+    double price = 3;
+    string name = 4;
+    string sku = 5;
+}
+
+message GetOrderRequest {
+    int64 id = 1;
+}
+
+message UpdateOrderStatusRequest {
+    int64 id = 1;
+    string status = 2;
+    string tracking_number = 3;
+}
+
+message CancelOrderRequest {
+    int64 id = 1;
+    string reason = 2;
+}
+
+message ListOrdersRequest {
+    int64 user_id = 1;
+    string status = 2;
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message ListOrdersResponse {
+    repeated Order orders = 1;
+    int32 total = 2;
+    int32 page = 3;
+    int32 limit = 4;
+}
+
+message TrackOrderRequest {
+    int64 order_id = 1;
+}
+
+message TrackOrderResponse {
+    Order order = 1;
+    repeated OrderStatusHistory status_history = 2;
+}
+
+message OrderStatusHistory {
+    int64 id = 1;
+    int64 order_id = 2;
+    string status = 3;
+    string notes = 4;
+    google.protobuf.Timestamp created_at = 5;
+}
+
+message OrderEvent {
+    string event_type = 1;
+    Order order = 2;
+    google.protobuf.Timestamp timestamp = 3;
+}
+
+// ============================================
+// PAYMENT SERVICE
+// ============================================
+
+service PaymentService {
+    rpc CreatePayment (CreatePaymentRequest) returns (Payment);
+    rpc GetPayment (GetPaymentRequest) returns (Payment);
+    rpc ProcessPayment (ProcessPaymentRequest) returns (Payment);
+    rpc RefundPayment (RefundPaymentRequest) returns (Refund);
+    rpc ListPayments (ListPaymentsRequest) returns (ListPaymentsResponse);
+
+    // Streaming
+    rpc StreamPaymentUpdates (google.protobuf.Empty) returns (stream PaymentEvent);
+}
+
+message Payment {
+    int64 id = 1;
+    int64 order_id = 2;
+    int64 user_id = 3;
+    double amount = 4;
+    string currency = 5;
+    string payment_method = 6;
+    string status = 7;
+    string transaction_id = 8;
+    google.protobuf.Timestamp created_at = 9;
+    google.protobuf.Timestamp updated_at = 10;
+}
+
+message CreatePaymentRequest {
+    int64 order_id = 1;
+    int64 user_id = 2;
+    double amount = 3;
+    string currency = 4;
+    string payment_method = 5;
+    PaymentDetails payment_details = 6;
+}
+
+message PaymentDetails {
+    string card_token = 1;
+    string card_last4 = 2;
+    string card_brand = 3;
+    int32 card_exp_month = 4;
+    int32 card_exp_year = 5;
+}
+
+message GetPaymentRequest {
+    int64 id = 1;
+}
+
+message ProcessPaymentRequest {
+    int64 payment_id = 1;
+}
+
+message RefundRequest {
+    int64 payment_id = 1;
+    double amount = 2;
+    string reason = 3;
+}
+
+message Refund {
+    int64 id = 1;
+    int64 payment_id = 2;
+    double amount = 3;
+    string reason = 4;
+    string status = 5;
+    string transaction_id = 6;
+    google.protobuf.Timestamp created_at = 7;
+}
+
+message RefundPaymentRequest {
+    int64 payment_id = 1;
+    double amount = 2;
+    string reason = 3;
+}
+
+message ListPaymentsRequest {
+    int64 user_id = 1;
+    int64 order_id = 2;
+    string status = 3;
+    int32 page = 4;
+    int32 limit = 5;
+}
+
+message ListPaymentsResponse {
+    repeated Payment payments = 1;
+    int32 total = 2;
+}
+
+message PaymentEvent {
+    string event_type = 1;
+    Payment payment = 2;
+    google.protobuf.Timestamp timestamp = 3;
+}
+
+// ============================================
+// NOTIFICATION SERVICE
+// ============================================
+
+service NotificationService {
+    rpc SendNotification (SendNotificationRequest) returns (Notification);
+    rpc GetNotifications (GetNotificationsRequest) returns (NotificationsResponse);
+    rpc MarkAsRead (MarkAsReadRequest) returns (google.protobuf.Empty);
+    rpc MarkAllAsRead (MarkAllAsReadRequest) returns (google.protobuf.Empty);
+    rpc GetUnreadCount (GetUnreadCountRequest) returns (UnreadCountResponse);
+
+    // Streaming - receive notifications in real-time
+    rpc StreamNotifications (StreamNotificationsRequest) returns (stream Notification);
+
+    // Batch send
+    rpc SendBatchNotifications (stream SendNotificationRequest) returns (SendBatchResponse);
+}
+
+message Notification {
+    int64 id = 1;
+    int64 user_id = 2;
+    string type = 3;
+    string title = 4;
+    string body = 5;
+    map<string, string> data = 6;
+    bool read = 7;
+    google.protobuf.Timestamp read_at = 8;
+    google.protobuf.Timestamp created_at = 9;
+}
+
+message SendNotificationRequest {
+    int64 user_id = 1;
+    string type = 2;
+    string title = 3;
+    string body = 4;
+    map<string, string> data = 5;
+    NotificationChannel channel = 6;
+}
+
+enum NotificationChannel {
+    IN_APP = 0;
+    EMAIL = 1;
+    SMS = 2;
+    PUSH = 3;
+    ALL = 4;
+}
+
+message GetNotificationsRequest {
+    int64 user_id = 1;
+    bool unread_only = 2;
+    int32 limit = 3;
+    int32 offset = 4;
+}
+
+message NotificationsResponse {
+    repeated Notification notifications = 1;
+    int32 total = 2;
+}
+
+message MarkAsReadRequest {
+    int64 notification_id = 1;
+    int64 user_id = 2;
+}
+
+message MarkAllAsReadRequest {
+    int64 user_id = 1;
+}
+
+message GetUnreadCountRequest {
+    int64 user_id = 1;
+}
+
+message UnreadCountResponse {
+    int64 count = 1;
+}
+
+message StreamNotificationsRequest {
+    int64 user_id = 1;
+}
+
+message SendBatchResponse {
+    int32 success_count = 1;
+    int32 failed_count = 2;
+}
+
+// ============================================
+// ANALYTICS SERVICE
+// ============================================
+
+service AnalyticsService {
+    rpc GetSalesAnalytics (SalesAnalyticsRequest) returns (SalesAnalyticsResponse);
+    rpc GetUserAnalytics (UserAnalyticsRequest) returns (UserAnalyticsResponse);
+    rpc GetProductAnalytics (ProductAnalyticsRequest) returns (ProductAnalyticsResponse);
+    rpc GetDashboard (google.protobuf.Empty) returns (DashboardResponse);
+    rpc RecordEvent (AnalyticsEvent) returns (google.protobuf.Empty);
+
+    // Streaming analytics
+    rpc StreamRealTimeAnalytics (google.protobuf.Empty) returns (stream RealTimeAnalytics);
+}
+
+message SalesAnalyticsRequest {
+    google.protobuf.Timestamp start_date = 1;
+    google.protobuf.Timestamp end_date = 2;
+    string group_by = 3; // day, week, month
+}
+
+message SalesAnalyticsResponse {
+    repeated SalesData daily_data = 1;
+    SalesSummary summary = 2;
+}
+
+message SalesData {
+    google.protobuf.Timestamp date = 1;
+    int32 total_orders = 2;
+    double total_revenue = 3;
+    int32 total_customers = 4;
+}
+
+message SalesSummary {
+    int32 total_orders = 1;
+    double total_revenue = 2;
+    int32 total_customers = 3;
+    double average_order_value = 4;
+}
+
+message UserAnalyticsRequest {
+    google.protobuf.Timestamp start_date = 1;
+    google.protobuf.Timestamp end_date = 2;
+}
+
+message UserAnalyticsResponse {
+    int32 total_users = 1;
+    int32 new_users = 2;
+    int32 active_users = 3;
+    repeated UserActivityData daily_data = 4;
+}
+
+message UserActivityData {
+    google.protobuf.Timestamp date = 1;
+    int32 active_users = 2;
+    int32 new_users = 3;
+}
+
+message ProductAnalyticsRequest {
+    int32 limit = 1;
+}
+
+message ProductAnalyticsResponse {
+    repeated ProductPerformance top_products = 1;
+    repeated ProductPerformance worst_products = 2;
+}
+
+message ProductPerformance {
+    int64 product_id = 1;
+    string product_name = 2;
+    int32 total_sold = 3;
+    double total_revenue = 4;
+    double rating = 5;
+}
+
+message DashboardResponse {
+    DashboardSummary today = 1;
+    DashboardSummary this_month = 2;
+    repeated SalesData week_trend = 3;
+}
+
+message DashboardSummary {
+    int32 orders = 1;
+    double revenue = 2;
+    int32 customers = 3;
+}
+
+message AnalyticsEvent {
+    string event_type = 1;
+    int64 user_id = 2;
+    int64 order_id = 3;
+    int64 product_id = 4;
+    double amount = 5;
+    map<string, string> metadata = 6;
+    google.protobuf.Timestamp timestamp = 7;
+}
+
+message RealTimeAnalytics {
+    string metric_type = 1;
+    double value = 2;
+    google.protobuf.Timestamp timestamp = 3;
+}
+
+// ============================================
+// HEALTH CHECK SERVICE
+// ============================================
+
+service HealthService {
+    rpc Check (google.protobuf.Empty) returns (HealthCheckResponse);
+    rpc Watch (google.protobuf.Empty) returns (stream HealthCheckResponse);
+}
+
+message HealthCheckResponse {
+    string service = 1;
+    string status = 2;
+    google.protobuf.Timestamp timestamp = 3;
+    map<string, string> metadata = 4;
+}

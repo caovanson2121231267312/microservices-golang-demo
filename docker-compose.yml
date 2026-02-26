@@ -1,0 +1,621 @@
+version: '3.8'
+
+services:
+  # ============================================
+  # DATABASE & CACHE
+  # ============================================
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: ecommerce-postgres
+    environment:
+      POSTGRES_USER: ecommerce
+      POSTGRES_PASSWORD: ecommerce123
+      POSTGRES_DB: ecommerce
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecommerce"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: ecommerce-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # Redis Commander (GUI)
+  redis-commander:
+    image: rediscommander/redis-commander:latest
+    container_name: redis-commander
+    environment:
+      REDIS_HOSTS: local:redis:6379
+    ports:
+      - "8088:8081"
+    depends_on:
+      - redis
+
+  # ============================================
+  # MESSAGE BROKER - KAFKA
+  # ============================================
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: ecommerce-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: ecommerce-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+
+  # Kafka UI
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: ecommerce-kafka-ui
+    depends_on:
+      - kafka
+    ports:
+      - "8089:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+
+  # Kafka Connect (for CDC)
+  kafka-connect:
+    image: debezium/connect:2.4
+    container_name: ecommerce-kafka-connect
+    depends_on:
+      - kafka
+    ports:
+      - "8083:8083"
+    environment:
+      BOOTSTRAP_SERVERS: kafka:29092
+      GROUP_ID: ecommerce-connect
+      CONFIG_STORAGE_TOPIC: connect-configs
+      OFFSET_STORAGE_TOPIC: connect-offsets
+      STATUS_STORAGE_TOPIC: connect-status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+
+  # ============================================
+  # MONITORING
+  # ============================================
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: ecommerce-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./prometheus-rules:/etc/prometheus/rules
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: ecommerce-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin123
+      GF_INSTALL_PLUGINS: grafana-piechart-panel
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana-dashboards:/var/lib/grafana/dashboards
+      - ./grafana-provisioning:/etc/grafana/provisioning
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.47
+    container_name: ecommerce-jaeger
+    ports:
+      - "16686:16686"
+      - "6831:6831/udp"
+      - "14268:14268"
+    environment:
+      COLLECTOR_OTLP_ENABLED: true
+
+  # ============================================
+  # CORE MICROSERVICES - Go
+  # ============================================
+
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - PORT=8080
+      - JWT_SECRET=ecommerce-jwt-secret-key-2024-prod
+      - JWT_EXPIRY=24h
+      - JWT_REFRESH_EXPIRY=168h
+      - USER_SERVICE_URL=http://user-service:8081
+      - PRODUCT_SERVICE_URL=http://product-service:8082
+      - ORDER_SERVICE_URL=http://order-service:8083
+      - PAYMENT_SERVICE_URL=http://payment-service:8084
+      - NOTIFICATION_SERVICE_URL=http://notification-service:8085
+      - ANALYTICS_SERVICE_URL=http://analytics-service:8086
+      - WEBSOCKET_SERVICE_URL=http://websocket-service:8087
+      - SEARCH_SERVICE_URL=http://search-service:8088
+      - REDIS_URL=redis://redis:6379
+      - GRPC_USER_SERVICE_URL=grpc-user-service:50051
+      - GRPC_PRODUCT_SERVICE_URL=grpc-product-service:50052
+    depends_on:
+      - redis
+      - user-service
+      - product-service
+      - order-service
+      - payment-service
+      - notification-service
+    restart: unless-stopped
+
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: user-service
+    ports:
+      - "8081:8081"
+    environment:
+      - PORT=8081
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - DB_MAX_CONNECTIONS=25
+      - DB_MAX_IDLE_CONNECTIONS=5
+      - JWT_SECRET=ecommerce-jwt-secret-key-2024-prod
+      - KAFKA_BROKERS=kafka:29092
+      - REDIS_URL=redis://redis:6379
+      - ENABLE_2FA=true
+      - RATE_LIMIT_REQUESTS=100
+      - RATE_LIMIT_WINDOW=60
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  product-service:
+    build:
+      context: ./product-service
+      dockerfile: Dockerfile
+    container_name: product-service
+    ports:
+      - "8082:8082"
+    environment:
+      - PORT=8082
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - KAFKA_BROKERS=kafka:29092
+      - REDIS_URL=redis://redis:6379
+      - ENABLE_CACHE=true
+      - CACHE_TTL=300
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  order-service:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile
+    container_name: order-service
+    ports:
+      - "8083:8083"
+    environment:
+      - PORT=8083
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - KAFKA_BROKERS=kafka:29092
+      - KAFKA_CONSUMER_GROUP=order-service
+      - SAGA_ENABLED=true
+      - OUTBOX_ENABLED=true
+      - USER_SERVICE_URL=http://user-service:8081
+      - PRODUCT_SERVICE_URL=http://product-service:8082
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  # ============================================
+  # MICROSERVICES - NodeJS
+  # ============================================
+
+  payment-service:
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile
+    container_name: payment-service
+    ports:
+      - "8084:8084"
+    environment:
+      - PORT=8084
+      - NODE_ENV=production
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - KAFKA_BROKERS=kafka:29092
+      - STRIPE_SECRET_KEY=sk_test_mock
+      - STRIPE_WEBHOOK_SECRET=whsec_mock
+      - PAYMENT_TIMEOUT=300
+      - MAX_RETRY_ATTEMPTS=3
+      - ORDER_SERVICE_URL=http://order-service:8083
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  websocket-service:
+    build:
+      context: ./websocket-service
+      dockerfile: Dockerfile
+    container_name: websocket-service
+    ports:
+      - "8087:8087"
+    environment:
+      - PORT=8087
+      - NODE_ENV=production
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=ecommerce-jwt-secret-key-2024-prod
+      - PING_INTERVAL=30
+      - PING_TIMEOUT=10
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  # ============================================
+  # MICROSERVICES - Go
+  # ============================================
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: notification-service
+    ports:
+      - "8085:8085"
+    environment:
+      - PORT=8085
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - KAFKA_BROKERS=kafka:29092
+      - KAFKA_CONSUMER_GROUP=notification-service
+      - REDIS_URL=redis://redis:6379
+      - SMTP_HOST=smtp.mailtrap.io
+      - SMTP_PORT=2525
+      - SMTP_USER=
+      - SMTP_PASS=
+      - FCM_ENABLED=false
+      - TWILIO_ENABLED=false
+      - WEBSOCKET_SERVICE_URL=http://websocket-service:8087
+      - EMAIL_QUEUE_SIZE=1000
+      - SMS_QUEUE_SIZE=500
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  # ============================================
+  # MICROSERVICES - Python
+  # ============================================
+
+  analytics-service:
+    build:
+      context: ./analytics-service
+      dockerfile: Dockerfile
+    container_name: analytics-service
+    ports:
+      - "8086:8086"
+    environment:
+      - PORT=8086
+      - PYTHON_ENV=production
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - KAFKA_BROKERS=kafka:29092
+      - KAFKA_CONSUMER_GROUP=analytics-service
+      - REDIS_URL=redis://redis:6379
+      - ANALYTICS_CACHE_TTL=60
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  # ============================================
+  # NEW: ADVANCED MICROSERVICES
+  # ============================================
+
+  # Search Service (Elasticsearch/OpenSearch)
+  search-service:
+    build:
+      context: ./search-service
+      dockerfile: Dockerfile
+    container_name: search-service
+    ports:
+      - "8088:8088"
+    environment:
+      - PORT=8088
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - KAFKA_BROKERS=kafka:29092
+      - KAFKA_CONSUMER_GROUP=search-service
+      - REDIS_URL=redis://redis:6379
+      - ENABLE_SUGGESTIONS=true
+      - ENABLE_FACETS=true
+      - SEARCH_CACHE_TTL=60
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  # Inventory Service
+  inventory-service:
+    build:
+      context: ./inventory-service
+      dockerfile: Dockerfile
+    container_name: inventory-service
+    ports:
+      - "8090:8090"
+    environment:
+      - PORT=8090
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - KAFKA_BROKERS=kafka:29092
+      - KAFKA_CONSUMER_GROUP=inventory-service
+      - REDIS_URL=redis://redis:6379
+      - LOW_STOCK_THRESHOLD=10
+      - RESERVATION_TTL=900
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  # Shipping Service
+  shipping-service:
+    build:
+      context: ./shipping-service
+      dockerfile: Dockerfile
+    container_name: shipping-service
+    ports:
+      - "8091:8091"
+    environment:
+      - PORT=8091
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - KAFKA_BROKERS=kafka:29092
+      - KAFKA_CONSUMER_GROUP=shipping-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    restart: unless-stopped
+
+  # ============================================
+  # gRPC SERVICES
+  # ============================================
+
+  grpc-user-service:
+    build:
+      context: ./grpc-services
+      dockerfile: Dockerfile.user
+    container_name: grpc-user-service
+    ports:
+      - "50051:50051"
+    environment:
+      - PORT=50051
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    restart: unless-stopped
+
+  grpc-product-service:
+    build:
+      context: ./grpc-services
+      dockerfile: Dockerfile.product
+    container_name: grpc-product-service
+    ports:
+      - "50052:50052"
+    environment:
+      - PORT=50052
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=ecommerce
+      - DB_PASSWORD=ecommerce123
+      - DB_NAME=ecommerce
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ============================================
+  # INFRASTRUCTURE SERVICES
+  # ============================================
+
+  # Config Server
+  config-server:
+    build:
+      context: ./infrastructure
+      dockerfile: Dockerfile.config
+    container_name: config-server
+    ports:
+      - "8092:8092"
+    environment:
+      - PORT=8092
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  # Service Discovery
+  service-discovery:
+    build:
+      context: ./infrastructure
+      dockerfile: Dockerfile.discovery
+    container_name: service-discovery
+    ports:
+      - "8093:8093"
+    environment:
+      - PORT=8093
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  # Saga Orchestrator
+  saga-orchestrator:
+    build:
+      context: ./saga-orchestrator
+      dockerfile: Dockerfile
+    container_name: saga-orchestrator
+    environment:
+      - KAFKA_BROKERS=kafka:29092
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - kafka
+      - redis
+    restart: unless-stopped
+
+  # ============================================
+  # DATA SERVICES
+  # ============================================
+
+  # Elasticsearch for search
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: ecommerce-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+
+  # ============================================
+  # REDIS STREAMS CONSUMER
+  # ============================================
+
+  redis-streams-consumer:
+    build:
+      context: ./redis-streams
+      dockerfile: Dockerfile.consumer
+    container_name: redis-streams-consumer
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - STREAMS=orders:stream,notifications:stream,user:activities
+      - GROUP=stream-processors
+    depends_on:
+      - redis
+
+  # Event-Driven Processor
+  event-processor:
+    build:
+      context: ./event-driven
+      dockerfile: Dockerfile
+    container_name: event-processor
+    environment:
+      - KAFKA_BROKERS=kafka:29092
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - kafka
+      - redis
+
+volumes:
+  postgres_data:
+  grafana_data:
+  redis_data:
+  elasticsearch_data:

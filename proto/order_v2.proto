@@ -1,0 +1,640 @@
+syntax = "proto3";
+
+package ecommerce;
+
+option go_package = "github.com/ecommerce/proto/gen";
+
+// ============================================
+// ORDER SERVICE v2 - Advanced with Saga Pattern
+// ============================================
+
+service OrderServiceV2 {
+    // Order Management
+    rpc CreateOrder (CreateOrderRequest) returns (CreateOrderResponse);
+    rpc GetOrder (GetOrderRequest) returns (OrderResponse);
+    rpc UpdateOrder (UpdateOrderRequest) returns (OrderResponse);
+    rpc CancelOrder (CancelOrderRequest) returns (CancelOrderResponse);
+    rpc DeleteOrder (DeleteOrderRequest) returns (SuccessResponse);
+    rpc ListOrders (ListOrdersRequest) returns (ListOrdersResponse);
+    rpc SearchOrders (SearchOrdersRequest) returns (SearchOrdersResponse);
+
+    // Order State Machine
+    rpc ConfirmOrder (ConfirmOrderRequest) returns (OrderResponse);
+    rpc PayOrder (PayOrderRequest) returns (PayOrderResponse);
+    rpc ShipOrder (ShipOrderRequest) returns (ShipOrderResponse);
+    rpc DeliverOrder (DeliverOrderRequest) returns (OrderResponse);
+    rpc ReturnOrder (ReturnOrderRequest) returns (ReturnOrderResponse);
+
+    // Order Tracking
+    rpc TrackOrder (TrackOrderRequest) returns (TrackOrderResponse);
+    rpc GetOrderTimeline (GetOrderTimelineRequest) returns (OrderTimelineResponse);
+
+    // Order Items
+    rpc AddOrderItem (AddOrderItemRequest) returns (OrderItemResponse);
+    rpc UpdateOrderItem (UpdateOrderItemRequest) returns (OrderItemResponse);
+    rpc RemoveOrderItem (RemoveOrderItemRequest) returns (OrderResponse);
+
+    // Payments
+    rpc InitiatePayment (InitiatePaymentRequest) returns (PaymentResponse);
+    rpc ConfirmPayment (ConfirmPaymentRequest) returns (PaymentResponse);
+    rpc CancelPayment (CancelPaymentRequest) returns (PaymentResponse);
+    rpc RefundOrder (RefundOrderRequest) returns (RefundResponse);
+
+    // Shipping
+    rpc CalculateShipping (CalculateShippingRequest) returns (ShippingQuoteResponse);
+    rpc UpdateShippingAddress (UpdateShippingAddressRequest) returns (OrderResponse);
+    rpc GetShippingRates (GetShippingRatesRequest) returns (ShippingRatesResponse);
+
+    // Saga Orchestration
+    rpc StartOrderSaga (StartSagaRequest) returns (SagaResponse);
+    rpc GetSagaStatus (GetSagaStatusRequest) returns (SagaStatusResponse);
+    rpc CompensateSaga (CompensateSagaRequest) returns (SagaResponse);
+
+    // Bulk Operations
+    rpc BulkCreateOrders (stream CreateOrderRequest) returns (BulkCreateOrdersResponse);
+    rpc BulkUpdateStatus (BulkUpdateStatusRequest) returns (BulkUpdateStatusResponse);
+
+    // Admin
+    rpc GetOrderStats (GetOrderStatsRequest) returns (OrderStatsResponse);
+    rpc ExportOrders (ExportOrdersRequest) returns (ExportOrdersResponse);
+
+    // Streaming
+    rpc StreamOrderUpdates (Empty) returns (stream OrderUpdateEvent);
+    rpc WatchOrder (WatchOrderRequest) returns (stream OrderEvent);
+}
+
+// ============================================
+// ORDER MESSAGES
+// ============================================
+
+message Order {
+    string order_id = 1;
+    int64 user_id = 2;
+    OrderStatus status = 3;
+    OrderType order_type = 4;
+    repeated OrderItem items = 5;
+    Money subtotal = 6;
+    Money shipping_fee = 7;
+    Money tax = 8;
+    Money discount = 9;
+    Money total = 10;
+    ShippingInfo shipping = 11;
+    PaymentInfo payment = 12;
+    string notes = 13;
+    repeated OrderTimeline timeline = 14;
+    map<string, string> metadata = 15;
+    Timestamp created_at = 16;
+    Timestamp updated_at = 17;
+}
+
+message OrderItem {
+    string item_id = 1;
+    string product_id = 2;
+    string product_name = 3;
+    string sku = 4;
+    int32 quantity = 5;
+    Money unit_price = 6;
+    Money subtotal = 7;
+    string variant_id = 8;
+    map<string, string> attributes = 9;
+    string image_url = 10;
+}
+
+enum OrderStatus {
+    ORDER_STATUS_UNSPECIFIED = 0;
+    ORDER_STATUS_PENDING = 1;
+    ORDER_STATUS_CONFIRMED = 2;
+    ORDER_STATUS_PAID = 3;
+    ORDER_STATUS_PROCESSING = 4;
+    ORDER_STATUS_SHIPPED = 5;
+    ORDER_STATUS_OUT_FOR_DELIVERY = 6;
+    ORDER_STATUS_DELIVERED = 7;
+    ORDER_STATUS_COMPLETED = 8;
+    ORDER_STATUS_CANCELLED = 9;
+    ORDER_STATUS_REFUNDED = 10;
+    ORDER_STATUS_PARTIALLY_REFUNDED = 11;
+    ORDER_STATUS_DISPUTED = 12;
+    ORDER_STATUS_ON_HOLD = 13;
+}
+
+enum OrderType {
+    ORDER_TYPE_UNSPECIFIED = 0;
+    ORDER_TYPE_STANDARD = 1;
+    ORDER_TYPE_PRE_ORDER = 2;
+    ORDER_TYPE_SUBSCRIPTION = 3;
+    ORDER_TYPE_GROUP_BUY = 4;
+    ORDER_TYPE_DAILY_DEAL = 5;
+}
+
+message OrderResponse {
+    Order order = 1;
+    Error error = 2;
+}
+
+// ============================================
+// SHIPPING & PAYMENT
+// ============================================
+
+message ShippingInfo {
+    string shipping_id = 1;
+    Address shipping_address = 2;
+    Address billing_address = 3;
+    ShippingMethod shipping_method = 4;
+    string tracking_number = 5;
+    string carrier = 6;
+    Timestamp shipped_at = 7;
+    Timestamp delivered_at = 8;
+    Timestamp estimated_delivery = 9;
+    int32 attempt_count = 10;
+}
+
+enum ShippingMethod {
+    SHIPPING_UNSPECIFIED = 0;
+    SHIPPING_STANDARD = 1;
+    SHIPPING_EXPRESS = 2;
+    SHIPPING_OVERNIGHT = 3;
+    SHIPPING_INTERNATIONAL = 4;
+    SHIPPING_PICKUP = 5;
+}
+
+message PaymentInfo {
+    string payment_id = 1;
+    PaymentMethod payment_method = 2;
+    PaymentStatus payment_status = 3;
+    Money amount = 4;
+    string transaction_id = 5;
+    Timestamp paid_at = 6;
+    Timestamp refunded_at = 7;
+    Money refund_amount = 8;
+}
+
+enum PaymentMethod {
+    PAYMENT_UNSPECIFIED = 0;
+    PAYMENT_CREDIT_CARD = 1;
+    PAYMENT_DEBIT_CARD = 2;
+    PAYMENT_PAYPAL = 3;
+    PAYMENT_WALLET = 4;
+    PAYMENT_CASH_ON_DELIVERY = 5;
+    PAYMENT_BANK_TRANSFER = 6;
+    PAYMENT_CRYPTO = 7;
+}
+
+enum PaymentStatus {
+    PAYMENT_UNSPECIFIED = 0;
+    PAYMENT_PENDING = 1;
+    PAYMENT_PROCESSING = 2;
+    PAYMENT_AUTHORIZED = 3;
+    PAYMENT_CAPTURED = 4;
+    PAYMENT_FAILED = 5;
+    PAYMENT_CANCELLED = 6;
+    PAYMENT_REFUNDED = 7;
+    PAYMENT_PARTIALLY_REFUNDED = 8;
+}
+
+message ShippingQuoteResponse {
+    repeated ShippingRate rates = 1;
+}
+
+message ShippingRate {
+    string carrier = 1;
+    string service = 2;
+    Money price = 3;
+    int32 estimated_days = 4;
+    Timestamp expires_at = 5;
+}
+
+message PaymentResponse {
+    PaymentInfo payment = 1;
+    string payment_url = 2;
+    Error error = 3;
+}
+
+// ============================================
+// TIMELINE & TRACKING
+// ============================================
+
+message OrderTimeline {
+    string timeline_id = 1;
+    OrderStatus from_status = 2;
+    OrderStatus to_status = 3;
+    string description = 4;
+    string notes = 5;
+    int64 user_id = 6;
+    Timestamp created_at = 7;
+}
+
+message TrackOrderResponse {
+    Order order = 1;
+    repeated TrackingUpdate tracking_updates = 2;
+    Location current_location = 3;
+}
+
+message TrackingUpdate {
+    string update_id = 1;
+    OrderStatus status = 2;
+    string description = 3;
+    string location = 4;
+    Timestamp timestamp = 5;
+    map<string, string> metadata = 6;
+}
+
+message Location {
+    double latitude = 1;
+    double longitude = 2;
+    string address = 3;
+    string city = 4;
+    string country = 5;
+}
+
+message OrderTimelineResponse {
+    string order_id = 1;
+    repeated OrderTimeline events = 2;
+}
+
+// ============================================
+// SAGA PATTERN
+// ============================================
+
+message SagaResponse {
+    string saga_id = 1;
+    SagaStatus status = 2;
+    repeated SagaStep steps = 3;
+}
+
+enum SagaStatus {
+    SAGA_UNSPECIFIED = 0;
+    SAGA_RUNNING = 1;
+    SAGA_COMPLETED = 2;
+    SAGA_COMPENSATING = 3;
+    SAGA_COMPENSATED = 4;
+    SAGA_FAILED = 5;
+}
+
+message SagaStep {
+    string step_id = 1;
+    string service_name = 2;
+    string action = 3;
+    SagaStepStatus status = 4;
+    string payload = 5;
+    string compensation_payload = 6;
+    Timestamp started_at = 7;
+    Timestamp completed_at = 8;
+    string error = 9;
+}
+
+enum SagaStepStatus {
+    STEP_UNSPECIFIED = 0;
+    STEP_PENDING = 1;
+    STEP_EXECUTING = 2;
+    STEP_COMPLETED = 3;
+    STEP_FAILED = 4;
+    STEP_COMPENSATING = 5;
+    STEP_COMPENSATED = 6;
+}
+
+message StartSagaRequest {
+    string saga_type = 1;
+    string payload = 2;
+    map<string, string> context = 3;
+}
+
+message GetSagaStatusRequest {
+    string saga_id = 1;
+}
+
+message SagaStatusResponse {
+    SagaResponse saga = 1;
+}
+
+message CompensateSagaRequest {
+    string saga_id = 1;
+    string reason = 2;
+}
+
+// ============================================
+// ORDER REQUESTS
+// ============================================
+
+message CreateOrderRequest {
+    int64 user_id = 1;
+    OrderType order_type = 2;
+    repeated CreateOrderItem items = 3;
+    Address shipping_address = 4;
+    Address billing_address = 5;
+    ShippingMethod shipping_method = 6;
+    PaymentMethod payment_method = 7;
+    string notes = 8;
+    string referral_code = 9;
+    string coupon_code = 10;
+    map<string, string> metadata = 11;
+}
+
+message CreateOrderItem {
+    string product_id = 1;
+    string variant_id = 2;
+    int32 quantity = 3;
+    string notes = 4;
+}
+
+message CreateOrderResponse {
+    Order order = 1;
+    string checkout_url = 2;
+    bool inventory_reserved = 3;
+}
+
+message GetOrderRequest {
+    string order_id = 1;
+    int64 user_id = 2;
+    bool include_items = 3;
+    bool include_timeline = 4;
+}
+
+message UpdateOrderRequest {
+    string order_id = 1;
+    OrderStatus status = 2;
+    string notes = 3;
+    int64 updated_by = 4;
+}
+
+message CancelOrderRequest {
+    string order_id = 1;
+    int64 user_id = 2;
+    string reason = 3;
+    bool request_refund = 4;
+}
+
+message CancelOrderResponse {
+    Order order = 1;
+    bool refund_initiated = 2;
+    string refund_id = 3;
+}
+
+message DeleteOrderRequest {
+    string order_id = 1;
+    int64 user_id = 2;
+    string reason = 3;
+}
+
+message ListOrdersRequest {
+    int64 user_id = 1;
+    OrderStatus status = 2;
+    PaginationRequest pagination = 3;
+    Timestamp from_date = 4;
+    Timestamp to_date = 5;
+}
+
+message ListOrdersResponse {
+    repeated Order orders = 1;
+    PaginationResponse pagination = 2;
+}
+
+message SearchOrdersRequest {
+    string query = 1;
+    PaginationRequest pagination = 2;
+    repeated OrderStatus statuses = 3;
+}
+
+message SearchOrdersResponse {
+    repeated Order orders = 1;
+    PaginationResponse pagination = 2;
+}
+
+// Order State Transitions
+message ConfirmOrderRequest {
+    string order_id = 1;
+    int64 user_id = 2;
+}
+
+message PayOrderRequest {
+    string order_id = 1;
+    string payment_method = 2;
+    string payment_token = 3;
+}
+
+message PayOrderResponse {
+    Order order = 1;
+    PaymentInfo payment = 2;
+    bool requires_3ds = 3;
+    string redirect_url = 4;
+}
+
+message ShipOrderRequest {
+    string order_id = 1;
+    string tracking_number = 2;
+    string carrier = 3;
+    ShippingMethod method = 4;
+}
+
+message DeliverOrderRequest {
+    string order_id = 1;
+    string recipient_name = 2;
+    string signature = 3;
+}
+
+message ReturnOrderRequest {
+    string order_id = 1;
+    int64 user_id = 2;
+    string reason = 3;
+    repeated string item_ids = 4;
+    bool request_refund = 5;
+}
+
+message ReturnOrderResponse {
+    string return_id = 1;
+    string order_id = 2;
+    bool refund_initiated = 3;
+    string return_shipping_label = 4;
+}
+
+// Order Items
+message AddOrderItemRequest {
+    string order_id = 1;
+    CreateOrderItem item = 2;
+}
+
+message UpdateOrderItemRequest {
+    string order_id = 1;
+    string item_id = 2;
+    int32 quantity = 3;
+}
+
+message RemoveOrderItemRequest {
+    string order_id = 1;
+    string item_id = 2;
+}
+
+message OrderItemResponse {
+    OrderItem item = 1;
+}
+
+// Payments
+message InitiatePaymentRequest {
+    string order_id = 1;
+    PaymentMethod method = 2;
+    string return_url = 3;
+    string cancel_url = 4;
+}
+
+message ConfirmPaymentRequest {
+    string payment_id = 1;
+    string transaction_id = 2;
+    string signature = 3;
+}
+
+message CancelPaymentRequest {
+    string payment_id = 1;
+    string reason = 2;
+}
+
+message RefundOrderRequest {
+    string order_id = 1;
+    Money amount = 2;
+    string reason = 3;
+    bool restock_inventory = 4;
+}
+
+message RefundResponse {
+    string refund_id = 1;
+    string order_id = 2;
+    Money amount = 3;
+    RefundStatus status = 4;
+    Timestamp created_at = 5;
+}
+
+enum RefundStatus {
+    REFUND_UNSPECIFIED = 0;
+    REFUND_PENDING = 1;
+    REFUND_PROCESSING = 2;
+    REFUND_COMPLETED = 3;
+    REFUND_FAILED = 4;
+}
+
+// Shipping
+message CalculateShippingRequest {
+    Address from_address = 1;
+    Address to_address = 2;
+    repeated ShippingItem items = 3;
+}
+
+message ShippingItem {
+    string product_id = 1;
+    int32 quantity = 2;
+    double weight = 3;
+    Dimensions dimensions = 4;
+}
+
+message Dimensions {
+    double length = 1;
+    double width = 2;
+    double height = 3;
+}
+
+message GetShippingRatesRequest {
+    Address from_address = 1;
+    Address to_address = 2;
+    repeated ShippingItem items = 3;
+}
+
+message ShippingRatesResponse {
+    repeated ShippingRate rates = 1;
+}
+
+message UpdateShippingAddressRequest {
+    string order_id = 1;
+    int64 user_id = 2;
+    Address new_address = 3;
+}
+
+// Bulk Operations
+message BulkCreateOrdersResponse {
+    int32 success_count = 1;
+    int32 failure_count = 2;
+    repeated OrderSuccess successes = 3;
+    repeated OrderFailure failures = 4;
+}
+
+message OrderSuccess {
+    int32 index = 1;
+    Order order = 2;
+}
+
+message OrderFailure {
+    int32 index = 1;
+    string error = 2;
+}
+
+message BulkUpdateStatusRequest {
+    repeated string order_ids = 1;
+    OrderStatus new_status = 2;
+    string reason = 3;
+    int64 updated_by = 4;
+}
+
+message BulkUpdateStatusResponse {
+    int32 success_count = 1;
+    int32 failure_count = 2;
+}
+
+// Admin
+message GetOrderStatsRequest {
+    Timestamp from_date = 1;
+    Timestamp to_date = 2;
+    int64 merchant_id = 3;
+}
+
+message OrderStatsResponse {
+    int32 total_orders = 1;
+    int32 pending_orders = 2;
+    int32 completed_orders = 3;
+    int32 cancelled_orders = 4;
+    Money total_revenue = 5;
+    Money average_order_value = 6;
+    double conversion_rate = 7;
+    repeated OrderStatusCount status_breakdown = 8;
+    repeated DailyOrderCount daily_orders = 9;
+}
+
+message OrderStatusCount {
+    OrderStatus status = 1;
+    int32 count = 2;
+}
+
+message DailyOrderCount {
+    string date = 1;
+    int32 count = 2;
+    Money revenue = 3;
+}
+
+message ExportOrdersRequest {
+    Timestamp from_date = 1;
+    Timestamp to_date = 2;
+    OrderStatus status = 3;
+    string format = 4;
+    string email = 5;
+}
+
+message ExportOrdersResponse {
+    string export_id = 1;
+    string download_url = 2;
+    Timestamp expires_at = 3;
+}
+
+// Events
+message OrderUpdateEvent {
+    string event_id = 1;
+    string event_type = 2;
+    Order order = 3;
+    Timestamp timestamp = 4;
+}
+
+message OrderEvent {
+    string event_id = 1;
+    string event_type = 2;
+    Order order = 3;
+    map<string, string> metadata = 4;
+    Timestamp timestamp = 5;
+}
+
+message WatchOrderRequest {
+    string order_id = 1;
+}

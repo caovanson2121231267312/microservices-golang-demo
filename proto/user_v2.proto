@@ -1,0 +1,462 @@
+syntax = "proto3";
+
+package ecommerce;
+
+option go_package = "github.com/ecommerce/proto/gen";
+
+// ============================================
+// COMMON TYPES
+// ============================================
+
+message Empty {}
+
+message PaginationRequest {
+    int32 page = 1;
+    int32 limit = 2;
+    string sort_by = 3;
+    bool sort_desc = 4;
+}
+
+message PaginationResponse {
+    int32 page = 1;
+    int32 limit = 2;
+    int32 total = 3;
+    int32 total_pages = 4;
+}
+
+message Error {
+    string code = 1;
+    string message = 2;
+    map<string, string> details = 3;
+}
+
+message SuccessResponse {
+    bool success = 1;
+    string message = 2;
+}
+
+// ============================================
+// SHARED MESSAGES
+// ============================================
+
+message Money {
+    double amount = 1;
+    string currency = 2;
+}
+
+message Address {
+    string street = 1;
+    string city = 2;
+    string state = 3;
+    string country = 4;
+    string postal_code = 5;
+    double latitude = 6;
+    double longitude = 7;
+}
+
+message Timestamp {
+    int64 seconds = 1;
+    int32 nanos = 2;
+}
+
+// ============================================
+// USER SERVICE v2 - Advanced
+// ============================================
+
+service UserServiceV2 {
+    // CRUD Operations
+    rpc CreateUser (CreateUserV2Request) returns (UserV2);
+    rpc GetUser (GetUserRequest) returns (UserV2);
+    rpc UpdateUser (UpdateUserV2Request) returns (UserV2);
+    rpc DeleteUser (DeleteUserRequest) returns (SuccessResponse);
+    rpc ListUsers (ListUsersRequest) returns (ListUsersResponse);
+    rpc SearchUsers (SearchUsersRequest) returns (SearchUsersResponse);
+
+    // Authentication
+    rpc Register (RegisterRequest) returns (RegisterResponse);
+    rpc Login (LoginRequest) returns (LoginResponse);
+    rpc Logout (LogoutRequest) returns (SuccessResponse);
+    rpc RefreshToken (RefreshTokenRequest) returns (TokenResponse);
+    rpc VerifyToken (VerifyTokenRequest) returns (TokenValidationResponse);
+    rpc ChangePassword (ChangePasswordRequest) returns (SuccessResponse);
+    rpc ResetPassword (ResetPasswordRequest) returns (SuccessResponse);
+
+    // Session Management
+    rpc GetActiveSessions (GetActiveSessionsRequest) returns (SessionsResponse);
+    rpc RevokeSession (RevokeSessionRequest) returns (SuccessResponse);
+    rpc RevokeAllSessions (RevokeAllSessionsRequest) returns (SuccessResponse);
+
+    // Profile Management
+    rpc UpdateProfile (UpdateProfileRequest) returns (UserProfile);
+    rpc GetProfile (GetProfileRequest) returns (UserProfile);
+    rpc UploadAvatar (UploadAvatarRequest) returns (AvatarResponse);
+    rpc VerifyEmail (VerifyEmailRequest) returns (SuccessResponse);
+    rpc VerifyPhone (VerifyPhoneRequest) returns (SuccessResponse);
+
+    // Address Management
+    rpc AddAddress (AddAddressRequest) returns (AddressResponse);
+    rpc UpdateAddress (UpdateAddressRequest) returns (AddressResponse);
+    rpc DeleteAddress (DeleteAddressRequest) returns (SuccessResponse);
+    rpc GetAddresses (GetAddressesRequest) returns (AddressesResponse);
+    rpc SetDefaultAddress (SetDefaultAddressRequest) returns (SuccessResponse);
+
+    // Two-Factor Authentication
+    rpc Enable2FA (Enable2FARequest) returns (Enable2FAResponse);
+    rpc Disable2FA (Disable2FARequest) returns (SuccessResponse);
+    rpc Verify2FA (Verify2FARequest) returns (Verify2FAResponse);
+
+    // Admin Operations
+    rpc BanUser (BanUserRequest) returns (SuccessResponse);
+    rpc UnbanUser (UnbanUserRequest) returns (SuccessResponse);
+    rpc GetUserStats (GetUserStatsRequest) returns (UserStatsResponse);
+    rpc ImpersonateUser (ImpersonateUserRequest) returns (TokenResponse);
+
+    // Streaming
+    rpc StreamUserUpdates (Empty) returns (stream UserUpdateEvent);
+    rpc WatchUser (WatchUserRequest) returns (stream UserEvent);
+}
+
+message UserV2 {
+    int64 id = 1;
+    string email = 2;
+    string username = 3;
+    UserProfile profile = 4;
+    UserRole role = 5;
+    UserStatus status = 6;
+    TwoFactorStatus two_factor_status = 7;
+    Timestamp created_at = 8;
+    Timestamp updated_at = 9;
+    Timestamp last_login_at = 10;
+}
+
+message UserProfile {
+    string first_name = 1;
+    string last_name = 2;
+    string display_name = 3;
+    string phone = 4;
+    string avatar_url = 5;
+    string bio = 6;
+    string date_of_birth = 7;
+    string gender = 8;
+    Address default_address = 9;
+}
+
+enum UserRole {
+    USER_ROLE_UNSPECIFIED = 0;
+    USER_ROLE_CUSTOMER = 1;
+    USER_ROLE_MERCHANT = 2;
+    USER_ROLE_ADMIN = 3;
+    USER_ROLE_SUPER_ADMIN = 4;
+}
+
+enum UserStatus {
+    USER_STATUS_UNSPECIFIED = 0;
+    USER_STATUS_PENDING = 1;
+    USER_STATUS_ACTIVE = 2;
+    USER_STATUS_SUSPENDED = 3;
+    USER_STATUS_BANNED = 4;
+    USER_STATUS_DELETED = 5;
+}
+
+enum TwoFactorStatus {
+    TWO_FACTOR_UNSPECIFIED = 0;
+    TWO_FACTOR_DISABLED = 1;
+    TWO_FACTOR_ENABLED = 2;
+    TWO_FACTOR_PENDING = 3;
+}
+
+message CreateUserV2Request {
+    string email = 1;
+    string username = 2;
+    string password = 3;
+    UserProfile profile = 4;
+    UserRole role = 5;
+    bool send_welcome_email = 6;
+}
+
+message UpdateUserV2Request {
+    int64 user_id = 1;
+    string email = 2;
+    string username = 3;
+    UserProfile profile = 4;
+    UserRole role = 5;
+}
+
+message ListUsersRequest {
+    PaginationRequest pagination = 1;
+    UserRole role = 2;
+    UserStatus status = 3;
+    string search = 4;
+}
+
+message ListUsersResponse {
+    repeated UserV2 users = 1;
+    PaginationResponse pagination = 2;
+}
+
+message SearchUsersRequest {
+    string query = 1;
+    PaginationRequest pagination = 2;
+    repeated UserRole roles = 3;
+}
+
+message SearchUsersResponse {
+    repeated UserV2 users = 1;
+    PaginationResponse pagination = 2;
+    repeated SearchSuggestion suggestions = 3;
+}
+
+message SearchSuggestion {
+    string text = 1;
+    string type = 2;
+}
+
+// Authentication Messages
+message RegisterRequest {
+    string email = 1;
+    string username = 2;
+    string password = 3;
+    string first_name = 4;
+    string last_name = 5;
+    string phone = 6;
+    bool agree_terms = 7;
+    string referral_code = 8;
+}
+
+message RegisterResponse {
+    UserV2 user = 1;
+    TokenResponse tokens = 2;
+    string message = 3;
+}
+
+message LoginRequest {
+    string email = 1;
+    string password = 2;
+    string device_id = 3;
+    string device_name = 4;
+    string ip_address = 5;
+    string user_agent = 6;
+    string otp_code = 7;
+}
+
+message LoginResponse {
+    UserV2 user = 1;
+    TokenResponse tokens = 2;
+    bool requires_2fa = 3;
+    string message = 4;
+}
+
+message TokenResponse {
+    string access_token = 1;
+    string refresh_token = 2;
+    int64 expires_in = 3;
+    string token_type = 4;
+}
+
+message RefreshTokenRequest {
+    string refresh_token = 1;
+}
+
+message VerifyTokenRequest {
+    string token = 1;
+}
+
+message TokenValidationResponse {
+    bool valid = 1;
+    int64 user_id = 2;
+    string email = 3;
+    UserRole role = 4;
+    Timestamp expires_at = 5;
+}
+
+message LogoutRequest {
+    string refresh_token = 1;
+}
+
+message ChangePasswordRequest {
+    int64 user_id = 1;
+    string old_password = 2;
+    string new_password = 3;
+}
+
+message ResetPasswordRequest {
+    string email = 1;
+}
+
+// Sessions
+message Session {
+    string session_id = 1;
+    string device_id = 2;
+    string device_name = 3;
+    string ip_address = 4;
+    string user_agent = 5;
+    Timestamp created_at = 6;
+    Timestamp expires_at = 7;
+    bool is_current = 8;
+}
+
+message GetActiveSessionsRequest {
+    int64 user_id = 1;
+}
+
+message SessionsResponse {
+    repeated Session sessions = 1;
+}
+
+message RevokeSessionRequest {
+    int64 user_id = 1;
+    string session_id = 2;
+}
+
+message RevokeAllSessionsRequest {
+    int64 user_id = 1;
+    except_session_id = 2;
+}
+
+// Profile
+message UpdateProfileRequest {
+    int64 user_id = 1;
+    UserProfile profile = 2;
+}
+
+message GetProfileRequest {
+    int64 user_id = 1;
+}
+
+message UploadAvatarRequest {
+    int64 user_id = 1;
+    string avatar_url = 2;
+}
+
+message AvatarResponse {
+    string avatar_url = 1;
+}
+
+message VerifyEmailRequest {
+    string token = 1;
+}
+
+message VerifyPhoneRequest {
+    string code = 1;
+    string phone = 2;
+}
+
+// Addresses
+message AddAddressRequest {
+    int64 user_id = 1;
+    Address address = 2;
+    string label = 3;
+    bool is_default = 4;
+}
+
+message UpdateAddressRequest {
+    int64 address_id = 1;
+    int64 user_id = 2;
+    Address address = 3;
+    string label = 4;
+    bool is_default = 5;
+}
+
+message DeleteAddressRequest {
+    int64 address_id = 1;
+    int64 user_id = 2;
+}
+
+message AddressResponse {
+    int64 id = 1;
+    int64 user_id = 2;
+    Address address = 3;
+    string label = 4;
+    bool is_default = 5;
+    Timestamp created_at = 6;
+}
+
+message GetAddressesRequest {
+    int64 user_id = 1;
+    string address_type = 2;
+}
+
+message AddressesResponse {
+    repeated AddressResponse addresses = 1;
+}
+
+message SetDefaultAddressRequest {
+    int64 user_id = 1;
+    int64 address_id = 2;
+}
+
+// 2FA
+message Enable2FARequest {
+    int64 user_id = 1;
+}
+
+message Enable2FAResponse {
+    string secret = 1;
+    string qr_code_url = 2;
+}
+
+message Disable2FARequest {
+    int64 user_id = 1;
+    string code = 2;
+}
+
+message Verify2FARequest {
+    int64 user_id = 1;
+    string code = 2;
+}
+
+message Verify2FAResponse {
+    bool valid = 1;
+    string backup_codes = 2;
+}
+
+// Admin
+message BanUserRequest {
+    int64 user_id = 1;
+    string reason = 2;
+    int64 banned_by = 3;
+}
+
+message UnbanUserRequest {
+    int64 user_id = 1;
+    int64 unbanned_by = 2;
+}
+
+message GetUserStatsRequest {
+    int64 user_id = 1;
+}
+
+message UserStatsResponse {
+    int32 total_orders = 1;
+    double total_spent = 2;
+    int32 total_reviews = 3;
+    int32 active_carts = 4;
+    Timestamp first_purchase_at = 5;
+    Timestamp last_purchase_at = 6;
+    string customer_tier = 7;
+}
+
+message ImpersonateUserRequest {
+    int64 admin_user_id = 1;
+    int64 target_user_id = 2;
+}
+
+// Events
+message UserUpdateEvent {
+    string event_type = 1;
+    UserV2 user = 2;
+    int64 updated_by = 3;
+    Timestamp timestamp = 4;
+}
+
+message UserEvent {
+    string event_id = 1;
+    string event_type = 2;
+    UserV2 user = 3;
+    map<string, string> metadata = 4;
+    Timestamp timestamp = 5;
+}
+
+message WatchUserRequest {
+    int64 user_id = 1;
+}
